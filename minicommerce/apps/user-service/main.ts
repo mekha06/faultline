@@ -1,0 +1,3 @@
+import { Controller, Get, Post, Body, Param, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { start, db, call, positive } from '../../libs/common';
+@Controller('users') class Users { @Get(':id') async get(@Param('id') id:string){const r=await db.query('SELECT * FROM users WHERE id=$1',[positive(Number(id))]);if(!r.rowCount)throw new NotFoundException('User not found');return r.rows[0];} @Post() async create(@Body() b:any){if(typeof b?.name!=='string'||!b.name.trim())throw new BadRequestException('name required');return (await db.query('INSERT INTO users(name) VALUES($1) RETURNING *',[b.name])).rows[0];} } start(Users);

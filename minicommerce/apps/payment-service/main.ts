@@ -1,0 +1,3 @@
+import { Controller, Get, Post, Body, Param, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { start, db, call, positive } from '../../libs/common';
+@Controller('payments') class Payments { @Post() async pay(@Body() b:any){const id=positive(b.order_id), amount=positive(b.amount_cents);if(b.decline===true) return {status:'declined'};const r=await db.query('INSERT INTO payments(order_id,amount_cents) VALUES($1,$2) ON CONFLICT(order_id) DO NOTHING RETURNING *',[id,amount]);const p=r.rows[0]??(await db.query('SELECT * FROM payments WHERE order_id=$1',[id])).rows[0];if(p.amount_cents!==amount)throw new ConflictException('Payment amount mismatch');return {...p,status:'paid'};} } start(Payments);
