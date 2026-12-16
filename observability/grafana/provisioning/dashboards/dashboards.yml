@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+  - name: NetSentinel
+    orgId: 1
+    folder: NetSentinel
+    type: file
+    disableDeletion: true
+    editable: true
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
