@@ -10,6 +10,7 @@ import {
 import { NestFactory } from "@nestjs/core";
 import { Pool } from "pg";
 import { requestLogger } from "./request-logger";
+import { faultInjection } from "./fault-injection";
 
 export const db = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -46,6 +47,9 @@ export async function start(controller: Type<any>) {
 
   // Register structured request logging middleware
   app.use(requestLogger);
+
+  // Register controlled fault injection middleware
+  app.use(faultInjection);
 
   app.enableShutdownHooks();
 
