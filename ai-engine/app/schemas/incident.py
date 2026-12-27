@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field
 class DetectionSignal(BaseModel):
 
     rule: str
-
     service: str
 
     severity: Literal[
@@ -20,22 +19,17 @@ class DetectionSignal(BaseModel):
     ]
 
     source: str
-
     description: str
 
     observed_value: Any = None
-
     threshold: Any = None
 
     detected_at: datetime = Field(
-        default_factory=lambda: datetime.now(
-            timezone.utc
-        )
+        default_factory=lambda: datetime.now(timezone.utc)
     )
 
     @property
     def fingerprint(self) -> str:
-
         return f"{self.rule}:{self.service}"
 
 
@@ -46,12 +40,15 @@ class Incident(BaseModel):
     )
 
     fingerprint: str
-
     service: str
-
     title: str
 
-    severity: str
+    severity: Literal[
+        "critical",
+        "high",
+        "medium",
+        "low",
+    ]
 
     status: Literal[
         "detected",
@@ -62,9 +59,7 @@ class Incident(BaseModel):
     ] = "detected"
 
     detected_at: datetime = Field(
-        default_factory=lambda: datetime.now(
-            timezone.utc
-        )
+        default_factory=lambda: datetime.now(timezone.utc)
     )
 
     resolved_at: datetime | None = None
@@ -72,7 +67,11 @@ class Incident(BaseModel):
     signal: DetectionSignal
 
     investigation_id: str | None = None
-
     investigation_report: str | None = None
-
     investigation_status: str | None = None
+
+    # Stage 5: Controlled remediation
+    remediation_id: str | None = None
+    remediation_action: str | None = None
+    remediation_status: str | None = None
+    remediation_error: str | None = None

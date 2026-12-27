@@ -1,10 +1,11 @@
 
 import asyncio
 import json
-
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.remediation.manager import RemediationManager
 from app.detection.detector import IncidentDetector
 
 from app.detection.rules import (
@@ -33,6 +34,17 @@ class IncidentMonitor:
     def __init__(self):
 
         self.detector = IncidentDetector()
+
+        self.remediation_enabled = (
+            os.getenv(
+                "NETSENTINEL_REMEDIATION_ENABLED", "false"
+            ).strip().lower() == "true"
+        )
+        self.remediation_manager = (
+            RemediationManager()
+            if self.remediation_enabled
+            else None
+        )
 
         self.active_incidents: dict[
             str, Incident
@@ -255,6 +267,88 @@ class IncidentMonitor:
 
             self.save_incident(incident)
 
+    async def remediate_incident(self, incident: Incident):
+
+        if not self.remediation_enabled:
+            return
+
+        manager = self.remediation_manager
+        if manager is None:
+            return
+
+        if incident.status != "investigated":
+            return
+
+        if incident.remediation_id is not None:
+            return
+
+        # Initial live integration: stopped application containers only.
+        if incident.signal.rule != "service_unavailable":
+            return
+
+        if incident.signal.observed_value not in ("exited", "created"):
+            return
+
+        try:
+            request = manager.propose(incident)
+
+            if request is None:
+                self.log(
+                    f"REMEDIATION SKIPPED | {incident.service} | "
+                    "No permitted recovery action."
+                )
+                return
+
+            incident.remediation_id = request.remediation_id
+            incident.remediation_action = request.action
+            incident.remediation_status = request.status
+            self.save_incident(incident)
+
+            self.log(
+                f"REMEDIATION PROPOSED | {incident.service} | "
+                f"{request.action}"
+            )
+
+            print("\n=== INVESTIGATION REPORT ===", flush=True)
+            # Escape terminal control characters in untrusted AI output.
+            report = incident.investigation_report or ""
+            print("".join(c if c.isprintable() or c in "\n\t" else repr(c)[1:-1]
+                          for c in report), flush=True)
+            print("=== END INVESTIGATION REPORT ===\n", flush=True)
+
+            request = await manager.request_approval(request)
+            incident.remediation_status = request.status
+            self.save_incident(incident)
+
+            if request.status != "approved":
+                self.log(
+                    f"REMEDIATION NOT EXECUTED | {incident.service} | "
+                    f"{request.status}"
+                )
+                return
+
+            request = await manager.execute_approved(request)
+            incident.remediation_status = request.status
+            incident.remediation_error = request.error
+            self.save_incident(incident)
+
+            self.log(
+                f"REMEDIATION FINISHED | {incident.service} | "
+                f"{request.status}"
+            )
+            # Independent detection cycles confirm incident resolution.
+
+        except Exception as exc:
+            incident.remediation_status = "pipeline_error"
+            incident.remediation_error = (
+                f"Remediation pipeline error: {type(exc).__name__}"
+            )
+            self.save_incident(incident)
+            self.log(
+                f"REMEDIATION ERROR | {incident.service} | "
+                f"{type(exc).__name__}"
+            )
+
     def resolve_incident(
         self,
         fingerprint: str,
@@ -435,7 +529,16 @@ class IncidentMonitor:
                 incident
             )
 
+            await self.remediate_incident(incident)
+
     async def run(self):
+
+        mode = (
+            "CONTROLLED REMEDIATION"
+            if self.remediation_enabled
+            else "READ-ONLY INVESTIGATION"
+        )
+        self.log(f"OPERATING MODE | {mode}")
 
         self.log(
             "NetSentinel monitoring started"
