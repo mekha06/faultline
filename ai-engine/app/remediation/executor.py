@@ -3,6 +3,7 @@ import asyncio
 import hmac
 import subprocess
 import time
+from collections.abc import Callable
 
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -29,6 +30,12 @@ class RemediationExecutor:
 
         self._execution_lock = asyncio.Lock()
         self._executed_requests: set[str] = set()
+        self.execution_guard: Callable[[RemediationRequest], bool] | None = None
+        self.status_callback: Callable[[RemediationRequest], None] | None = None
+
+    def _notify_status(self, request: RemediationRequest) -> None:
+        if self.status_callback is not None:
+            self.status_callback(request)
 
     @staticmethod
     def utc_now():
@@ -136,6 +143,7 @@ class RemediationExecutor:
             ):
                 request.status = "expired"
                 request.completed_at = now
+                self._notify_status(request)
 
                 return self.failure(
                     "Human approval has expired."
@@ -245,9 +253,15 @@ class RemediationExecutor:
             ):
                 request.status = "expired"
                 request.completed_at = self.utc_now()
+                self._notify_status(request)
 
                 return self.failure(
                     "Approval expired before execution."
+                )
+
+            if self.execution_guard is not None and not self.execution_guard(request):
+                return self.failure(
+                    "Incident is no longer the canonical active incident."
                 )
 
             # 12. Prevent repeated execution within this instance.
@@ -258,6 +272,7 @@ class RemediationExecutor:
             # 13. Update execution status.
             request.status = "executing"
             request.execution_started_at = self.utc_now()
+            self._notify_status(request)
 
             # 14. Execute the permitted Docker command.
             result = await asyncio.to_thread(
@@ -281,5 +296,7 @@ class RemediationExecutor:
                     result.get("message")
                     or "Docker command failed."
                 )
+
+            self._notify_status(request)
 
             return result

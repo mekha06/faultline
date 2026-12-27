@@ -1,8 +1,7 @@
 
 import asyncio
 import json
-
-from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from app.workflows.investigation import investigate
 
@@ -48,38 +47,17 @@ async def main():
 
     print(result["final_report"])
 
-    output_directory = (
-        Path(__file__).resolve().parents[1]
-        / "reports"
-    )
-
-    output_directory.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    output_file = (
-        output_directory
-        / f'{result["investigation_id"]}.json'
-    )
-
     report = {
         key: value
         for key, value in result.items()
         if key != "messages"
     }
 
-    output_file.write_text(
-        json.dumps(
-            report,
-            indent=2,
-            ensure_ascii=False,
-            default=str,
-        ),
-        encoding="utf-8",
-    )
-
-    print(f"\nReport saved to: {output_file}")
+    with TemporaryDirectory(prefix="netsentinel-investigation-smoke-") as output_directory:
+        output_file = f'{output_directory}/{result["investigation_id"]}.json'
+        with open(output_file, "w", encoding="utf-8") as report_file:
+            report_file.write(json.dumps(report, indent=2, ensure_ascii=False, default=str))
+        print(f"\nTemporary report saved to: {output_file}")
 
     assert result["tool_calls"] > 0
 

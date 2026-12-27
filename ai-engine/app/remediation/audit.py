@@ -6,13 +6,10 @@ from pathlib import Path
 from uuid import UUID
 
 from app.schemas.remediation import RemediationRequest
+from app.config import settings
 
 
-REPORT_DIRECTORY = (
-    Path(__file__).resolve().parents[2]
-    / "reports"
-    / "remediation"
-)
+REPORT_DIRECTORY = settings.reports_directory / "remediation"
 
 
 class RemediationAudit:

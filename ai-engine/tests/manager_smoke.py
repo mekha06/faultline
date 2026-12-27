@@ -127,7 +127,20 @@ async def main():
 
         print("PASS: CPU anomaly requires manual review")
 
-        print("\n=== TEST 5: Block Missing Container ===")
+        print("\n=== TEST 5: Unhealthy Container Requires Manual Review ===")
+
+        incident = make_incident(
+            rule="unhealthy_container",
+            observed_value="unhealthy",
+        )
+
+        request = manager.propose(incident)
+
+        assert request is None
+
+        print("PASS: Restart proposal remains manual")
+
+        print("\n=== TEST 6: Block Missing Container ===")
 
         incident = make_incident(
             observed_value="missing"
@@ -139,7 +152,7 @@ async def main():
 
         print("PASS: Missing container requires manual review")
 
-        print("\n=== TEST 6: Approved Pipeline ===")
+        print("\n=== TEST 7: Approved Pipeline ===")
 
         incident = make_incident()
 
@@ -168,7 +181,7 @@ async def main():
 
         print("PASS: Complete approved pipeline succeeded")
 
-        print("\n=== TEST 7: Rejected Pipeline ===")
+        print("\n=== TEST 8: Rejected Pipeline ===")
 
         incident = make_incident()
 
@@ -194,7 +207,7 @@ async def main():
 
         print("PASS: Rejected pipeline did not execute")
 
-        print("\n=== TEST 8: Execution Failure ===")
+        print("\n=== TEST 9: Execution Failure ===")
 
         manager.executor.execute.side_effect = None
 
@@ -225,7 +238,7 @@ async def main():
 
         print("PASS: Failed execution recorded safely")
 
-        print("\n=== TEST 9: Verification Failure ===")
+        print("\n=== TEST 10: Verification Failure ===")
 
         manager.executor.execute.side_effect = (
             mock_execution
@@ -256,7 +269,7 @@ async def main():
 
         print("PASS: Unsuccessful recovery recorded")
 
-        print("\n=== TEST 10: Audit Persistence ===")
+        print("\n=== TEST 11: Audit Persistence ===")
 
         report_path = (
             Path(directory)

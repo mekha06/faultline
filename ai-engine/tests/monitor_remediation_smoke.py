@@ -1,5 +1,6 @@
 
 import asyncio
+from tempfile import TemporaryDirectory
 
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -12,12 +13,12 @@ async def main():
 
     print("\n=== TEST 1: Read-Only Mode ===")
 
-    with patch.dict(
-        "os.environ",
-        {"NETSENTINEL_REMEDIATION_ENABLED": "false"},
-    ):
-
-        monitor = IncidentMonitor()
+    with TemporaryDirectory(prefix="netsentinel-monitor-test-") as report_directory:
+        with patch.dict(
+            "os.environ",
+            {"NETSENTINEL_REMEDIATION_ENABLED": "false"},
+        ):
+            monitor = IncidentMonitor(report_directory=report_directory)
 
     assert not monitor.remediation_enabled
     assert monitor.remediation_manager is None
@@ -34,17 +35,16 @@ async def main():
 
     # Mock the manager to avoid real Docker operations
     # and persistent remediation audit writes.
+    report_directory = TemporaryDirectory(prefix="netsentinel-monitor-test-")
     with (
+        report_directory,
         patch.dict(
             "os.environ",
             {"NETSENTINEL_REMEDIATION_ENABLED": "true"},
         ),
-        patch(
-            "app.detection.monitor.RemediationManager"
-        ),
+        patch("app.detection.monitor.RemediationManager"),
     ):
-
-        monitor = IncidentMonitor()
+        monitor = IncidentMonitor(report_directory=report_directory.name)
 
     assert monitor.remediation_enabled
     assert monitor.remediation_manager is not None

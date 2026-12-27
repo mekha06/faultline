@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app.remediation.manager import RemediationManager
 from app.detection.detector import IncidentDetector
+from app.config import settings
 
 from app.detection.rules import (
     MONITOR_INTERVAL_SECONDS,
@@ -22,26 +23,22 @@ from app.schemas.incident import (
 from app.workflows.investigation import investigate
 
 
-REPORT_DIRECTORY = (
-    Path(__file__).resolve().parents[2]
-    / "reports"
-    / "incidents"
-)
+DEFAULT_REPORT_DIRECTORY = settings.reports_directory
 
 
 class IncidentMonitor:
 
-    def __init__(self):
+    def __init__(self, report_directory: Path | str | None = None,
+                 remediation_enabled: bool | None = None):
+
+        self.report_directory = Path(report_directory or DEFAULT_REPORT_DIRECTORY)
 
         self.detector = IncidentDetector()
 
-        self.remediation_enabled = (
-            os.getenv(
-                "NETSENTINEL_REMEDIATION_ENABLED", "false"
-            ).strip().lower() == "true"
-        )
+        env_enabled = os.getenv("NETSENTINEL_REMEDIATION_ENABLED", "false").strip().lower() == "true"
+        self.remediation_enabled = env_enabled if remediation_enabled is None else remediation_enabled
         self.remediation_manager = (
-            RemediationManager()
+            RemediationManager(report_root=self.report_directory)
             if self.remediation_enabled
             else None
         )
@@ -63,8 +60,13 @@ class IncidentMonitor:
         ] = {}
 
         self.cycle = 0
+        self.current_anomalies = 0
+        self.api_mode = False
+        self.last_scan_at = None
+        self.last_error = None
+        self._incident_tasks: set[asyncio.Task] = set()
 
-        REPORT_DIRECTORY.mkdir(
+        (self.report_directory / "incidents").mkdir(
             parents=True,
             exist_ok=True,
         )
@@ -87,7 +89,7 @@ class IncidentMonitor:
     ):
 
         output_file = (
-            REPORT_DIRECTORY
+            self.report_directory / "incidents"
             / f"{incident.incident_id}.json"
         )
 
@@ -108,7 +110,7 @@ class IncidentMonitor:
     ):
 
         output_file = (
-            REPORT_DIRECTORY
+            self.report_directory / "incidents"
             / f'{result["investigation_id"]}-investigation.json'
         )
 
@@ -392,6 +394,7 @@ class IncidentMonitor:
             signal.fingerprint: signal
             for signal in result["signals"]
         }
+        self.current_anomalies = len(signals)
 
         checked = set(
             result["checked"]
@@ -523,13 +526,34 @@ class IncidentMonitor:
 
         # Investigate newly confirmed incidents.
 
+        self.last_scan_at = datetime.now(timezone.utc).isoformat()
+
         for incident in new_incidents:
+            if self.api_mode:
+                task = asyncio.create_task(self._process_api_incident(incident))
+                self._incident_tasks.add(task)
+                task.add_done_callback(self._incident_tasks.discard)
+            else:
+                await self.investigate_incident(incident)
+                await self.remediate_incident(incident)
 
-            await self.investigate_incident(
-                incident
-            )
-
-            await self.remediate_incident(incident)
+    async def _process_api_incident(self, incident: Incident):
+        """Investigate without blocking subsequent monitoring cycles."""
+        await self.investigate_incident(incident)
+        if not self.remediation_enabled or not self.remediation_manager:
+            return
+        request = self.remediation_manager.propose(incident)
+        if request is None:
+            return
+        incident.remediation_id = request.remediation_id
+        incident.remediation_action = request.action
+        incident.remediation_status = request.status
+        self.save_incident(incident)
+        output = self.report_directory / "remediation" / f"{request.remediation_id}.json"
+        temporary = output.with_suffix(".json.tmp")
+        temporary.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_text(request.model_dump_json(indent=2), encoding="utf-8")
+        temporary.replace(output)
 
     async def run(self):
 

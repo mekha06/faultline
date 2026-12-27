@@ -20,3 +20,5 @@ __pycache__/
 htmlcov/
 # Generated investigation reports
 reports/
+# Quarantined runtime reports
+reports-quarantine-*/

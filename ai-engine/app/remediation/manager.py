@@ -1,5 +1,6 @@
 
 import asyncio
+from pathlib import Path
 
 from datetime import datetime, timezone
 
@@ -15,22 +16,29 @@ from app.remediation.audit import RemediationAudit
 
 class RemediationManager:
 
-    def __init__(self, audit_directory=None):
+    def __init__(self, audit_directory=None, report_root=None):
 
         self.policy = RemediationPolicy()
         self.approval = ApprovalManager()
         self.executor = RemediationExecutor()
         self.verifier = RecoveryVerifier()
 
-        self.audit = RemediationAudit(
-            directory=audit_directory
-        )
+        resolved_audit_directory = audit_directory
+        if report_root is not None:
+            resolved_audit_directory = Path(report_root) / "remediation"
+        self.audit = RemediationAudit(directory=resolved_audit_directory)
 
         self.requests: dict[
             str, RemediationRequest
         ] = {}
+        self.status_callback = None
+        self.executor.status_callback = self._notify_status
 
         self._pipeline_lock = asyncio.Lock()
+
+    def _notify_status(self, request: RemediationRequest) -> None:
+        if self.status_callback is not None:
+            self.status_callback(request)
 
     @staticmethod
     def utc_now():
@@ -76,20 +84,11 @@ class RemediationManager:
                 "may restore service availability."
             )
 
-        elif rule == "unhealthy_container":
-
-            action = "restart_service"
-
-            reason = (
-                f"{incident.service} has failed "
-                "its container health checks. "
-                "A controlled restart is proposed "
-                "for operator review."
-            )
-
         else:
 
-            # Unsupported incidents require manual review.
+            # Restarts, injected-fault removal, and metric anomalies
+            # remain manual actions. Only stopped-container starts are
+            # proposed automatically.
             return None
 
         request = RemediationRequest(
@@ -238,6 +237,7 @@ class RemediationManager:
                         "outcome_uncertain": True,
                     },
                 )
+                self._notify_status(request)
 
                 return request
 
@@ -262,6 +262,7 @@ class RemediationManager:
                     request,
                     execution_result,
                 )
+                self._notify_status(request)
 
                 return request
 
@@ -323,6 +324,7 @@ class RemediationManager:
                 request,
                 verification_result,
             )
+            self._notify_status(request)
 
             return request
 
