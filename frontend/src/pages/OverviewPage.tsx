@@ -6,6 +6,7 @@ import { Button, DataState, Empty, PageTitle, Panel, SeverityBadge, Status } fro
 import { useHealth, useIncidents, useInfrastructure, useInvestigations, useMonitor, useMonitorMutation, useRemediations } from '../hooks/queries';
 import { fullTime, relativeTime } from '../utils/format';
 import { applicationContainerRows } from '../utils/infrastructure';
+import { isPublicDemo } from '../config';
 
 export default function OverviewPage() {
   const infra = useInfrastructure();
@@ -25,11 +26,11 @@ export default function OverviewPage() {
   const refresh = () => { void infra.refetch(); void monitor.refetch(); void incidents.refetch(); void remediations.refetch(); void investigations.refetch(); };
 
   return <>
-    <PageTitle eyebrow="SYSTEM OVERVIEW" title="Operations at a glance" description="Live infrastructure health, service telemetry, and operator activity." actions={<div className="monitor-controls">{monitor.data?.running ? <Button variant="danger" disabled={stop.isPending} onClick={() => stop.mutate(false)}><Square size={13} />{stop.isPending ? 'Stopping…' : 'Stop monitoring'}</Button> : <Button variant="primary" disabled={start.isPending || health.isError} onClick={() => start.mutate(enableRemediation)}><Play size={13} />{start.isPending ? 'Starting…' : 'Start monitoring'}</Button>}</div>} />
+    <PageTitle eyebrow="SYSTEM OVERVIEW" title="Operations at a glance" description="Live infrastructure health, service telemetry, and operator activity." actions={!isPublicDemo && <div className="monitor-controls">{monitor.data?.running ? <Button variant="danger" disabled={stop.isPending} onClick={() => stop.mutate(false)}><Square size={13} />{stop.isPending ? 'Stopping…' : 'Stop monitoring'}</Button> : <Button variant="primary" disabled={start.isPending || health.isError} onClick={() => start.mutate(enableRemediation)}><Play size={13} />{start.isPending ? 'Starting…' : 'Start monitoring'}</Button>}</div>} />
     {apiError && <div className="inline-alert"><CircleAlert size={15} /><span>{apiError instanceof Error ? apiError.message : 'Some live data is unavailable.'}</span><button onClick={refresh}>Refresh data</button></div>}
     <Panel className="control-strip" title="Monitor control" description="Monitoring is operator-controlled. Remediation requires a separate explicit opt-in.">
       <div className="control-strip-body"><div className="monitor-state"><span className={`monitor-orb ${monitor.data?.running ? 'on' : ''}`} /><div><strong>{monitor.data?.running ? 'Monitoring active' : 'Monitoring stopped'}</strong><span>{monitor.data?.running ? `Cycle ${monitor.data.cycle} · scan ${relativeTime(monitor.data.last_scan)}` : monitor.data?.last_scan ? `Last scan ${fullTime(monitor.data.last_scan)}` : 'No monitor cycle has run yet.'}</span></div></div>
-        <label className="toggle-row"><input type="checkbox" checked={enableRemediation} onChange={(event) => setEnableRemediation(event.target.checked)} disabled={monitor.data?.running || start.isPending} /><span className="toggle-visual" /><span><strong>Enable controlled remediation</strong><small>Requires human approval · currently {monitor.data?.remediation_enabled ? 'enabled in configuration' : 'disabled'}</small></span></label>
+        {isPublicDemo ? <div className="toggle-row"><span><strong>Public demo is read only</strong><small>Monitoring and remediation controls are disabled for this deployment.</small></span></div> : <label className="toggle-row"><input type="checkbox" checked={enableRemediation} onChange={(event) => setEnableRemediation(event.target.checked)} disabled={monitor.data?.running || start.isPending} /><span className="toggle-visual" /><span><strong>Enable controlled remediation</strong><small>Requires human approval · currently {monitor.data?.remediation_enabled ? 'enabled in configuration' : 'disabled'}</small></span></label>}
         {monitor.data?.last_error && <span className="control-error">Last monitor error: {monitor.data.last_error}</span>}
       </div>
       <div className="control-foot"><span>Stopping monitoring does not erase the retained remediation configuration.</span><span>{start.error instanceof Error ? start.error.message : stop.error instanceof Error ? stop.error.message : start.isSuccess || stop.isSuccess ? 'Monitor control updated.' : ''}</span></div>

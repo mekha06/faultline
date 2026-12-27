@@ -7,6 +7,7 @@ import { useInvestigation, useInvestigationMutation, useInvestigations } from '.
 import { Button, DataState, Empty, ErrorState, PageTitle, Panel, Status } from '../components/ui';
 import { elapsed, fullTime, relativeTime, titleCase } from '../utils/format';
 import type { Evidence } from '../types/api';
+import { isPublicDemo } from '../config';
 
 const suggestions = [
   'What changed in the most recent service health signals?',
@@ -37,14 +38,14 @@ function InvestigationWorkspace() {
   return <>
     <PageTitle eyebrow="AI OPERATIONS" title="AI Investigation" description="Ask the engine to inspect available operational evidence. Results arrive asynchronously." />
     <div className="investigation-workspace-grid"><div>
-      <Panel className="investigation-composer" title="Start an investigation" description="Use a specific operational question. Reports and evidence come from the configured AI engine tools.">
+      {!isPublicDemo && <Panel className="investigation-composer" title="Start an investigation" description="Use a specific operational question. Reports and evidence come from the configured AI engine tools.">
         <form onSubmit={submit}><label className="field-label" htmlFor="investigation-query">Investigation query</label><textarea id="investigation-query" maxLength={4000} rows={4} placeholder="Describe the service or signal you want investigated…" value={query} onChange={(event) => setQuery(event.target.value)} />
           <div className="composer-footer"><span>{query.length} / 4000</span><Button type="submit" variant="primary" disabled={!query.trim() || mutation.isPending}><Sparkles size={14} />{mutation.isPending ? 'Submitting…' : 'Submit investigation'}</Button></div>
           {mutation.error instanceof Error && <div className="form-error" role="alert">{mutation.error.message}</div>}
           {mutation.data && <div className="accepted-note"><Clock3 size={14} /> Accepted with HTTP 202. The report is processing asynchronously.</div>}
         </form>
         <div className="suggestion-block"><span className="field-label">Suggested questions</span><div className="suggestion-list">{suggestions.map((item) => <button key={item} className="suggestion-chip" type="button" onClick={() => setQuery(item)}><Search size={12} />{item}</button>)}</div></div>
-      </Panel>
+      </Panel>}
       <Panel title="Investigation history" description="Persisted engine reports and current process jobs" action={<span className="polling-label"><span className="live-dot" />Auto refresh</span>}>
         <DataState isLoading={history.isLoading} error={history.error} hasData={Boolean(history.data)} empty={<Empty title="No investigation history" detail="Submitted investigations will be listed here." />} onRetry={() => void history.refetch()}>
           {history.data?.investigations.length ? <div className="investigation-history">{history.data.investigations.map((item) => <Link to={`/investigations/${item.investigation_id}`} className="investigation-history-row" key={item.investigation_id}><span className="investigation-history-icon"><FileText size={15} /></span><span className="history-main"><strong>{item.query}</strong><small><code>{item.investigation_id}</code> · created {relativeTime(item.created_at)}</small></span><span className="history-time">{item.completed_at ? elapsed(item.started_at || item.created_at, item.completed_at) : item.started_at ? elapsed(item.started_at) : '—'}</span><Status value={item.status} /><ChevronRight size={15} className="text-muted" /></Link>)}</div> : <Empty title="No investigation history" detail="Submitted investigations will be listed here." />}

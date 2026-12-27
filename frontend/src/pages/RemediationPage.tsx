@@ -5,6 +5,7 @@ import { useRemediation, useRemediationMutation, useRemediations } from '../hook
 import { Button, DataState, Empty, ErrorState, Modal, PageTitle, Panel, SeverityBadge, Status } from '../components/ui';
 import { elapsed, fullTime, relativeTime, titleCase } from '../utils/format';
 import type { Remediation } from '../types/api';
+import { isPublicDemo } from '../config';
 
 interface Decision { remediation: Remediation; action: 'approve' | 'reject' }
 
@@ -38,7 +39,7 @@ function RemediationWorkspace() {
     <div className="remediation-notice"><ShieldCheck size={17} /><div><strong>Operator approval is required</strong><span>The frontend never executes Docker commands. Names entered here are self-reported and are not authenticated identities.</span></div></div>
     <Panel title="Pending approvals" description="Each proposal is tied to an incident and expires under backend policy" action={<span className="count-chip">{pending.length} pending</span>}>
       <DataState isLoading={query.isLoading} error={query.error} hasData={Boolean(query.data)} empty={<Empty title="No remediation records" detail="The API has not returned remediation history." />} onRetry={() => void query.refetch()}>
-        {pending.length ? <div className="approval-list">{pending.map((item) => <ApprovalCard key={item.remediation_id} item={item} onDecide={(action) => setDecision({ remediation: item, action })} disabled={approve.isPending || reject.isPending} />)}</div> : <Empty title="No pending approvals" detail="Pending proposals will appear here. No action is taken automatically." />}
+        {pending.length ? <div className="approval-list">{pending.map((item) => <ApprovalCard key={item.remediation_id} item={item} onDecide={(action) => setDecision({ remediation: item, action })} disabled={approve.isPending || reject.isPending} readOnly={isPublicDemo} />)}</div> : <Empty title="No pending approvals" detail="Pending proposals will appear here. No action is taken automatically." />}
       </DataState>
     </Panel>
     <Panel title="Remediation history" description="Execution and verification records returned by the API">
@@ -56,8 +57,8 @@ function RemediationWorkspace() {
   </>;
 }
 
-function ApprovalCard({ item, onDecide, disabled }: { item: Remediation; onDecide: (action: 'approve' | 'reject') => void; disabled: boolean }) {
-  return <article className="approval-card"><div className="approval-main"><div className="approval-head"><div><span className="approval-service">{item.service}</span><span className="approval-action">{titleCase(item.action)}</span></div><SeverityBadge value={item.severity} /></div><p>{item.reason}</p><div className="approval-meta"><span><Clock3 size={12} /> Proposed {relativeTime(item.created_at)}</span><Link to={`/incidents/${item.incident_id}`}>Incident {item.incident_id.slice(0, 8)} →</Link>{item.investigation_id && <Link to={`/investigations/${item.investigation_id}`}>Investigation →</Link>}</div></div><div className="approval-actions"><Button variant="primary" disabled={disabled} onClick={() => onDecide('approve')}><Check size={13} /> Approve</Button><Button variant="secondary" disabled={disabled} onClick={() => onDecide('reject')}><ShieldX size={13} /> Reject</Button></div></article>;
+function ApprovalCard({ item, onDecide, disabled, readOnly }: { item: Remediation; onDecide: (action: 'approve' | 'reject') => void; disabled: boolean; readOnly: boolean }) {
+  return <article className="approval-card"><div className="approval-main"><div className="approval-head"><div><span className="approval-service">{item.service}</span><span className="approval-action">{titleCase(item.action)}</span></div><SeverityBadge value={item.severity} /></div><p>{item.reason}</p><div className="approval-meta"><span><Clock3 size={12} /> Proposed {relativeTime(item.created_at)}</span><Link to={`/incidents/${item.incident_id}`}>Incident {item.incident_id.slice(0, 8)} →</Link>{item.investigation_id && <Link to={`/investigations/${item.investigation_id}`}>Investigation →</Link>}</div></div>{!readOnly && <div className="approval-actions"><Button variant="primary" disabled={disabled} onClick={() => onDecide('approve')}><Check size={13} /> Approve</Button><Button variant="secondary" disabled={disabled} onClick={() => onDecide('reject')}><ShieldX size={13} /> Reject</Button></div>}</article>;
 }
 
 function RemediationDetail({ id }: { id: string }) {
